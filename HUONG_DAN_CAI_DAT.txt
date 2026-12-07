@@ -1,0 +1,10 @@
+LÚA XANH AI — HƯỚNG DẪN CÀI ĐẶT
+1. Giải nén ZIP. Đăng nhập GitHub, tạo repository public lua-xanh-ai.
+2. Upload toàn bộ 5 tệp index.html, manifest.json, sw.js, icon192.png, icon512.png vào thư mục gốc repository. Commit.
+3. Settings > Pages > Deploy from a branch > main > /(root) > Save.
+4. Chờ Pages hiển thị đường dẫn HTTPS, mở trên điện thoại.
+5. Android: Chrome > menu ba chấm > Cài đặt ứng dụng hoặc Thêm vào màn hình chính.
+6. iPhone: Safari > Chia sẻ > Thêm vào màn hình chính.
+7. Chờ thông báo đã chuẩn bị tài nguyên ngoại tuyến, mở lại ứng dụng từ biểu tượng, tắt mạng và thử các chức năng.
+Nhật kí lưu cục bộ, không đồng bộ giữa thiết bị. Không xóa dữ liệu trang nếu muốn giữ nhật kí.
+Chưa kiểm thử trên thiết bị thật. Mô hình và thuật toán pH giữ nguyên bản 2.3.
