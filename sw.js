@@ -1,4 +1,4 @@
-const CACHE='lua-xanh-mobile-lesion-20261208-v3';
+const CACHE='lua-xanh-mobile-negative-gate-20261208-v5';
 const ASSETS=['./','./index.html','./manifest.json','./icon192.png','./icon512.png'];
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const c=await caches.open(CACHE);
