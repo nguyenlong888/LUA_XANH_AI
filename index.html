@@ -7,6 +7,41 @@ function conv(a,n,ci,co,k){let b=new Float32Array(n*n*co),w=W[k+'.weight'],bias=
 function pool(a,n,c,k,avg=false){let m=n/k,b=new Float32Array(c*m*m);for(let z=0;z<c;z++)for(let y=0;y<m;y++)for(let x=0;x<m;x++){let s=0;for(let j=0;j<k;j++)for(let i=0;i<k;i++){let v=a[(z*n+y*k+j)*n+x*k+i];s=avg?s+v:Math.max(s,v)}b[(z*m+y)*m+x]=avg?s/(k*k):s}return b}
 function infer(a){a=pool(conv(a,48,3,16,'0'),48,16,2);a=pool(conv(a,24,16,24,'3'),24,24,2);a=pool(conv(a,12,24,32,'6'),12,32,3,true);let s=W['10.bias'].map((b,i)=>a.reduce((v,x,j)=>v+x*W['10.weight'][i*512+j],b));let m=Math.max(...s),p=s.map(x=>Math.exp(x-m)),sum=p.reduce((a,b)=>a+b);return p.map(x=>x/sum)}
 let seq=0, url;function history(t){try{let a=JSON.parse(localStorage.getItem('luaHistory')||'[]');if(t){a.unshift(new Date().toLocaleString('vi-VN')+' — '+t);localStorage.setItem('luaHistory',JSON.stringify(a.slice(0,30)))}$('history').textContent=a.join('\n')}catch(e){$('history').textContent='Không lưu được lịch sử.'}}history();$('clear').onclick=()=>{try{localStorage.removeItem('luaHistory')}catch(e){}history()};
+
+function lesionCheck(im){
+ const c=document.createElement('canvas');c.width=c.height=224;
+ const ctx=c.getContext('2d');ctx.drawImage(im,0,0,224,224);
+ return lesionPixels(ctx.getImageData(0,0,224,224).data);
+}
+function lesionPixels(d){
+ const n=224,N=n*n,pale=new Uint8Array(N),brown=new Uint8Array(N),green=new Uint8Array(N),seen=new Uint8Array(N),queue=new Int32Array(N);
+ let greens=0,hits=0;
+ for(let i=0;i<N;i++){const r=d[4*i],g=d[4*i+1],b=d[4*i+2];
+ pale[i]=r>120&&g>100&&b>85&&r>g*.92&&b>g*.65&&r-b<100;
+ brown[i]=r>g*1.18&&r>b*1.35&&r>65;
+ green[i]=g>r*1.12&&g>b*1.18&&g>55;greens+=green[i];}
+ for(let i=0;i<N;i++){if(!pale[i]||seen[i])continue;
+ let head=0,tail=1,x0=n,y0=n,x1=0,y1=0;queue[0]=i;seen[i]=1;
+ while(head<tail){let j=queue[head++],x=j%n,y=Math.floor(j/n);
+ x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);
+ for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){let xx=x+dx,yy=y+dy;if(xx<0||xx>=n||yy<0||yy>=n)continue;let k=yy*n+xx;if(pale[k]&&!seen[k]){seen[k]=1;queue[tail++]=k;}}}
+ let w=x1-x0+1,h=y1-y0+1;if(tail<12||tail>1000||Math.max(w,h)/Math.min(w,h)<1.5)continue;
+ let br=0,gr=0,count=0;
+ for(let y=Math.max(0,y0-4);y<Math.min(n,y1+5);y++)for(let x=Math.max(0,x0-4);x<Math.min(n,x1+5);x++){br+=brown[y*n+x];gr+=green[y*n+x];count++;}
+ if(br/count>.08&&gr/count>.12)hits++;
+ }
+ return {green:greens/N,hits,flag:greens/N>=.45&&hits>=3};
+}
+function combinedDecision(p,v){
+ const base=riceDecision(p);
+ if(p[4]>.25||p[4]>=Math.max(...p.slice(0,4)))return base;
+ if(v.flag){
+ const i=p.indexOf(Math.max(...p));
+ if(i===0||!base.ok)return {ok:true,text:'Dấu hiệu bất thường trên lá — cần xác minh.\nNghi đạo ôn hoặc bệnh gây đốm lá khác: phát hiện vùng sáng thuôn dài có viền nâu trên nền xanh. Không đủ căn cứ để kết luận lúa khỏe hay xác định chính xác bệnh.\nĐiểm CNN: '+labels[i]+' '+Math.round(p[i]*100)+'%. Kết quả sàng lọc tham khảo.'};
+ }
+ return base;
+}
+
 function riceDecision(p){
  const rank=[0,1,2,3,4].sort((a,b)=>p[b]-p[a]),i=rank[0],margin=p[i]-p[rank[1]];
  if(i===4||p[4]>.25)return {ok:false,text:'Chưa xác nhận được ảnh cây lúa. Hãy chọn ảnh rõ lá hoặc thân lúa.'};
@@ -32,7 +67,7 @@ $('file').onchange=async()=>{
   for(let i=0;i<2304;i++)for(let j=0;j<3;j++)a[j*2304+i]=rgba[i*4+j]/255;
   const p=infer(a);if(token!==seq)return;
   if(p.length!==5||!p.every(Number.isFinite))throw Error('Invalid model output');
-  const decision=riceDecision(p);$('result').textContent=decision.text;
+  const decision=combinedDecision(p,lesionCheck(im));$('result').textContent=decision.text;
   $('saveRice').disabled=!decision.ok;
  }catch(e){if(token===seq){$('result').textContent='Không đọc hoặc phân tích được ảnh. Không dự đoán bệnh.';$('saveRice').disabled=true;}}
 };
