@@ -7,7 +7,32 @@ function conv(a,n,ci,co,k){let b=new Float32Array(n*n*co),w=W[k+'.weight'],bias=
 function pool(a,n,c,k,avg=false){let m=n/k,b=new Float32Array(c*m*m);for(let z=0;z<c;z++)for(let y=0;y<m;y++)for(let x=0;x<m;x++){let s=0;for(let j=0;j<k;j++)for(let i=0;i<k;i++){let v=a[(z*n+y*k+j)*n+x*k+i];s=avg?s+v:Math.max(s,v)}b[(z*m+y)*m+x]=avg?s/(k*k):s}return b}
 function infer(a){a=pool(conv(a,48,3,16,'0'),48,16,2);a=pool(conv(a,24,16,24,'3'),24,24,2);a=pool(conv(a,12,24,32,'6'),12,32,3,true);let s=W['10.bias'].map((b,i)=>a.reduce((v,x,j)=>v+x*W['10.weight'][i*512+j],b));let m=Math.max(...s),p=s.map(x=>Math.exp(x-m)),sum=p.reduce((a,b)=>a+b);return p.map(x=>x/sum)}
 let seq=0, url;function history(t){try{let a=JSON.parse(localStorage.getItem('luaHistory')||'[]');if(t){a.unshift(new Date().toLocaleString('vi-VN')+' — '+t);localStorage.setItem('luaHistory',JSON.stringify(a.slice(0,30)))}$('history').textContent=a.join('\n')}catch(e){$('history').textContent='Không lưu được lịch sử.'}}history();$('clear').onclick=()=>{try{localStorage.removeItem('luaHistory')}catch(e){}history()};
-$('file').onchange=async()=>{let token=++seq;$('saveRice').disabled=true;$('saveRiceStatus').textContent='';$('result').textContent='Đang phân tích…';$('preview').removeAttribute('src');if(url)URL.revokeObjectURL(url);let f=$('file').files[0];if(!f){$('result').textContent='Chưa chọn ảnh.';return}try{url=URL.createObjectURL(f);let im=new Image();im.src=url;await im.decode();if(token!==seq)return;$('preview').src=url;let c=document.createElement('canvas');c.width=c.height=48;let ctx=c.getContext('2d');ctx.drawImage(im,0,0,48,48);let rgba=ctx.getImageData(0,0,48,48).data,a=new Float32Array(6912);for(let i=0;i<2304;i++)for(let j=0;j<3;j++)a[j*2304+i]=rgba[i*4+j]/255;let p=infer(a),rank=[0,1,2,3,4].sort((a,b)=>p[b]-p[a]),i=rank[0];if(token!==seq)return;let t=i===4||p[i]<.75||p[4]>.12||p[i]-p[rank[1]]<.25?'Từ chối: ảnh không phù hợp hoặc chưa đủ tin cậy.':labels[i]+' — điểm mô hình '+Math.round(p[i]*100)+'%\n'+advice[i];$('result').textContent=t;$('saveRice').disabled=false;$('saveRiceStatus').textContent=''}catch(e){if(token===seq)$('result').textContent='Không đọc được ảnh. Không dự đoán bệnh.'}};
+function riceDecision(p){
+ const rank=[0,1,2,3,4].sort((a,b)=>p[b]-p[a]),i=rank[0],margin=p[i]-p[rank[1]];
+ if(i===4||p[4]>.12)return {ok:false,text:'Chưa xác nhận được ảnh cây lúa. Hãy chọn ảnh rõ lá hoặc thân lúa.'};
+ if(p[i]>=.75&&margin>=.25)return {ok:true,text:labels[i]+' — điểm mô hình '+Math.round(p[i]*100)+'%\\n'+advice[i]+'\\nKết quả tham khảo, không thay thế xác nhận thực tế.'};
+ return {ok:false,text:'Chưa đủ tin cậy để kết luận bệnh. Hãy chụp thêm ảnh toàn cây và cận cảnh vết bệnh.'};
+}
+$('file').onchange=async()=>{
+ const token=++seq; $('saveRice').disabled=true;$('saveRiceStatus').textContent='';
+ $('result').textContent='Đang phân tích…';$('preview').removeAttribute('src');
+ if(url){URL.revokeObjectURL(url);url=null;}
+ const f=$('file').files[0];$('file').value='';
+ if(!f){$('result').textContent='Chưa chọn ảnh.';return;}
+ const u=URL.createObjectURL(f);url=u;
+ try{
+  const im=new Image();im.src=u;await im.decode();if(token!==seq)return;
+  $('preview').src=u;
+  const c=document.createElement('canvas');c.width=c.height=48;
+  const ctx=c.getContext('2d');ctx.drawImage(im,0,0,48,48);
+  const rgba=ctx.getImageData(0,0,48,48).data,a=new Float32Array(6912);
+  for(let i=0;i<2304;i++)for(let j=0;j<3;j++)a[j*2304+i]=rgba[i*4+j]/255;
+  const p=infer(a);if(token!==seq)return;
+  if(p.length!==5||!p.every(Number.isFinite))throw Error('Invalid model output');
+  const decision=riceDecision(p);$('result').textContent=decision.text;
+  $('saveRice').disabled=!decision.ok;
+ }catch(e){if(token===seq){$('result').textContent='Không đọc hoặc phân tích được ảnh. Không dự đoán bệnh.';$('saveRice').disabled=true;}}
+};
 
 const PH_RGB=[[182, 52, 54], [172, 36, 42], [205, 100, 41], [205, 139, 55], [218, 173, 58], [211, 177, 57], [176, 157, 58], [76, 92, 27], [38, 65, 34], [19, 18, 58], [36, 20, 35], [26, 9, 36], [64, 21, 45], [35, 11, 29]], PH_WHITE=[226.0, 222.0, 221.0];
 function lab(rgb){let [r,g,b]=rgb.map(v=>{v=Math.max(0,Math.min(255,v))/255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4});let f=t=>t>.008856?Math.cbrt(t):7.787*t+16/116;let x=f((.4124564*r+.3575761*g+.1804375*b)/.95047),y=f(.2126729*r+.7151522*g+.072175*b),z=f((.0193339*r+.119192*g+.9503041*b)/1.08883);return [116*y-16,500*(x-y),200*(y-z)]}
@@ -62,11 +87,11 @@ function saveEntry(text,status,button){
  catch(e){$(status).textContent='Không lưu được trên thiết bị này.'}
 }
 $('saveSoil').onclick=()=>saveEntry($('soil').textContent,'saveSoilStatus','saveSoil');
-$('saveRice').onclick=()=>saveEntry($('result').textContent,'saveRiceStatus','saveRice');
+$('saveRice').onclick=()=>{if(!$('saveRice').disabled)saveEntry($('result').textContent,'saveRiceStatus','saveRice');};
 
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.setAttribute('aria-selected',String(x===b)));for(const id of ['rice','land','logs']) $(id).hidden=id!==b.dataset.tab});
 if('serviceWorker' in navigator && (location.protocol==='https:'||location.hostname==='localhost')){
- navigator.serviceWorker.register('./sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{$('offlineStatus').textContent='Đã chuẩn bị tài nguyên ngoại tuyến';}).catch(()=>{$('offlineStatus').textContent='Chưa lưu được tài nguyên ngoại tuyến';});
+ navigator.serviceWorker.register('./sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{$('offlineStatus').textContent='Đã kích hoạt bộ nhớ ngoại tuyến; hãy kiểm tra khi tắt mạng';}).catch(()=>{$('offlineStatus').textContent='Chưa lưu được tài nguyên ngoại tuyến';});
 }else{$('offlineStatus').textContent='Cần mở qua HTTPS để cài ứng dụng';}
 </script><dialog id="installHelp" aria-labelledby="installTitle" style="width:min(92vw,460px);max-height:85vh;overflow:auto;border:1px solid #cddccf;border-radius:18px;padding:22px;color:#193c2c"><h2 id="installTitle">Cài đặt LÚA XANH AI</h2><div id="installInstructions"></div><p><button id="closeInstall" type="button">Đóng</button></p></dialog><script>
 (()=> {
