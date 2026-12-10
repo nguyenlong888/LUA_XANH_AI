@@ -99,7 +99,7 @@ function decide96(f){
  let k=votes.indexOf(Math.max(...votes)), share=votes[k]/votes.reduce((a,b)=>a+b);
  if(k===4||mins[4]<=1.5*Math.min(...mins.slice(0,4)))return {ok:false,text:'Chưa xác nhận được ảnh cây lúa. Nếu là giấy thử pH, hãy chuyển sang Phân tích đất.'};
  if(share<.5)return {ok:false,text:'Các ảnh tham chiếu chưa đồng thuận. Hãy chụp thêm ảnh rõ lá và toàn cây.'};
- return {ok:true,text:'Dự đoán theo kho ảnh: '+labels[k]+' — tỷ trọng phiếu tham chiếu '+Math.round(share*100)+'%.\nKết quả sàng lọc tham khảo, không phải xác suất chẩn đoán đúng.'};
+ return {ok:true,text:'Kết quả nhận diện AI: '+labels[k]+' — tỷ trọng phiếu tham chiếu '+Math.round(share*100)+'%.\nKết quả sàng lọc tham khảo, không phải xác suất chẩn đoán đúng.'};
 }
 $('file').onchange=async()=>{
  const token=++seq; $('saveRice').disabled=true;$('saveRiceStatus').textContent='';
